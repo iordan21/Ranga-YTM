@@ -119,7 +119,16 @@
     setInterval(() => {
       const now = nowPlaying();
       if (!now || !now.title) return;
-      const message = ['estado', now.title, now.artist, now.art, now.playing ? '1' : '0', now.position, now.length].join('\n');
+      // O link da música (para o botão no status do Discord): no YouTube Music a página tocando é watch?v=<id>.
+      // Tocando de uma playlist ou da página inicial, o endereço não tem o v=; o player sabe qual vídeo é.
+      let id = '';
+      if (!SPOT) {
+        const player = document.getElementById('movie_player');
+        try { id = (player && player.getVideoData && player.getVideoData().video_id) || ''; } catch (e) { id = ''; }
+        id = id || new URLSearchParams(location.search).get('v') || '';
+      }
+      const link = id && /^[\w-]{6,20}$/.test(id) ? 'https://music.youtube.com/watch?v=' + id : '';
+      const message = ['estado', now.title, now.artist, now.art, now.playing ? '1' : '0', now.position, now.length, link].join('\n');
       if (message === last) return;
       last = message;
       chrome.webview.postMessage(message);

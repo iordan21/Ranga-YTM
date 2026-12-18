@@ -23,6 +23,8 @@ constexpr Entry kTable[] = {
     {{L"Mostrar a música no canto (jogos)", L"Show the song in the corner (games)", L"Показывать трек в углу экрана (игры)",
       L"Mostrar la canción en la esquina (juegos)"}},
     {{L"Aviso compacto (uma linha)", L"Compact notice (one line)", L"Компактное уведомление (одна строка)", L"Aviso compacto (una línea)"}},
+    {{L"Mostrar no Discord o que está tocando", L"Show what's playing on Discord", L"Показывать трек в Discord",
+      L"Mostrar en Discord lo que suena"}},
     {{L"Idioma", L"Language", L"Язык", L"Idioma"}},
     {{L"Sair", L"Quit", L"Выход", L"Salir"}},
     {{L"Nada tocando", L"Nothing playing", L"Ничего не играет", L"No suena nada"}},

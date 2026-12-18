@@ -27,6 +27,7 @@
 #include "aviso.hpp"
 #include "mini.hpp"
 #include "idioma.hpp"
+#include "discord.hpp"
 
 #include <atomic>
 #include <functional>
@@ -67,7 +68,7 @@ template <typename Interface, typename... Args> Interface* Make(std::type_identi
 constexpr IID kController2 = {0xc979903e, 0xd4ca, 0x4228, {0x92, 0xeb, 0x47, 0xee, 0x3f, 0xa9, 0x6e, 0xab}};
 
 constexpr UINT kTrayMessage = WM_APP + 1, kPadMessage = WM_APP + 2;
-constexpr UINT kTrayShow = 1, kTrayPlay = 2, kTrayNext = 3, kTrayPrevious = 4, kTrayQuit = 5, kTrayAviso = 6, kTrayCompact = 7, kTrayMini = 8, kTrayOnlyMini = 9;
+constexpr UINT kTrayShow = 1, kTrayPlay = 2, kTrayNext = 3, kTrayPrevious = 4, kTrayQuit = 5, kTrayAviso = 6, kTrayCompact = 7, kTrayMini = 8, kTrayOnlyMini = 9, kTrayDiscord = 10;
 constexpr UINT kTrayLang = 20; // + o idioma (Idioma::Lang)
 using Idioma::T;
 constexpr const wchar_t* kClass = Site::kId;
@@ -336,6 +337,10 @@ void BuildTrayMenu() {
     AppendMenuW(g_trayMenu, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(g_trayMenu, MF_STRING | (Aviso::Enabled() ? MF_CHECKED : MF_UNCHECKED), kTrayAviso, T(L"Mostrar a música no canto (jogos)"));
     AppendMenuW(g_trayMenu, MF_STRING | (Aviso::Compact() ? MF_CHECKED : MF_UNCHECKED), kTrayCompact, T(L"Aviso compacto (uma linha)"));
+#ifndef RANGA_SPOT
+    // No Spotify quem mostra é a própria conta (Discord > Conexões > Spotify); aqui seria em dobro.
+    AppendMenuW(g_trayMenu, MF_STRING | (Discord::Enabled() ? MF_CHECKED : MF_UNCHECKED), kTrayDiscord, T(L"Mostrar no Discord o que está tocando"));
+#endif
     // O idioma: cada um no próprio nome, para achar mesmo sem entender o atual.
     HMENU languages = CreatePopupMenu();
     for (int i = 0; i < Idioma::Count; ++i) {
@@ -479,10 +484,10 @@ void StartWebView() {
                 CoTaskMemFree(source);
                 LPWSTR text = nullptr;
                 if (!fromMusic || FAILED(args->TryGetWebMessageAsString(&text)) || text == nullptr) return S_OK;
-                std::wstring message = text, parts[7];
+                std::wstring message = text, parts[8];
                 CoTaskMemFree(text);
                 size_t start = 0;
-                for (int i = 0; i < 7; ++i) {
+                for (int i = 0; i < 8; ++i) {
                     const size_t end = message.find(L'\n', start);
                     parts[i] = message.substr(start, end == std::wstring::npos ? std::wstring::npos : end - start);
                     if (end == std::wstring::npos) break;
@@ -512,6 +517,9 @@ void StartWebView() {
                     if (!Mini::Visible()) Aviso::Show(g_window, state.title, state.artist, state.art);
                 }
                 Mini::Update(state);
+#ifndef RANGA_SPOT
+                Discord::Update(Discord::Song{state.title, state.artist, state.art, parts[7].substr(0, 200), state.playing, state.position, state.length});
+#endif
                 return S_OK;
             }), &token);
             // Janela nova (link com target=_blank): o YouTube Music na mesma janela, o resto no navegador.
@@ -580,6 +588,9 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lPa
             } else if (chosen == kTrayCompact) {
                 Aviso::SetCompact(!Aviso::Compact());
                 CheckMenuItem(g_trayMenu, kTrayCompact, MF_BYCOMMAND | (Aviso::Compact() ? MF_CHECKED : MF_UNCHECKED));
+            } else if (chosen == kTrayDiscord) {
+                Discord::SetEnabled(!Discord::Enabled());
+                CheckMenuItem(g_trayMenu, kTrayDiscord, MF_BYCOMMAND | (Discord::Enabled() ? MF_CHECKED : MF_UNCHECKED));
             } else if (chosen >= kTrayLang && chosen < kTrayLang + Idioma::Count) {
                 SetLanguage(static_cast<Idioma::Lang>(chosen - kTrayLang));
             } else if (chosen == kTrayQuit) DestroyWindow(window);
@@ -590,6 +601,9 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lPa
         Shell_NotifyIconW(NIM_DELETE, &g_tray);
         Mini::Stop();
         Aviso::Stop();
+#ifndef RANGA_SPOT
+        Discord::Stop(); // tira o status do perfil antes de sair
+#endif
         if (g_controller != nullptr) g_controller->Close();
         PostQuitMessage(0);
         return 0;
@@ -685,6 +699,9 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show) {
         const std::wstring js = L"window.__ranga&&__ranga." + std::wstring(action, action + strlen(action)) + L"()";
         Run(js.c_str());
     });
+#ifndef RANGA_SPOT
+    Discord::Start(DataFolder() + L"\\opcoes.ini");
+#endif
     AddTray(icon);
     StartWebView();
     std::thread pad(PadLoop);
